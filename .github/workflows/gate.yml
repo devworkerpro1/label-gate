@@ -34,7 +34,7 @@ jobs:
             const types = labels.filter((l) => l.startsWith('type:'));
             const problems = [];
             if (types.length !== 1) problems.push('Needs exactly one type: label, found ' + types.length);
-            if (labels.includes(do-not-merge')) problems.push('Blocked by the do-not-merge label');
+            if (labels.includes('do-not-merge')) problems.push('Blocked by the do-not-merge label');
             if (types.includes('type:feature') && !files.some((f) => f.startsWith('tests/'))) {
               problems.push('type:feature needs a change under tests/');
             }
