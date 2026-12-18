@@ -1,0 +1,50 @@
+name: Label Gate
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, labeled, unlabeled]
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+concurrency:
+  group: gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  gate:
+    name: label-gate
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      N: ${{ github.event.pull_request.number }}
+    steps:
+      - run: |
+          node - <<'JS'
+          const api = async (p) => {
+            const r = await fetch('https://api.github.com/repos/' + process.env.REPO + p, {
+              headers: { Authorization: 'Bearer ' + process.env.GH_TOKEN, Accept: 'application/vnd.github+json' },
+            });
+            if (!r.ok) throw new Error(p + ' returned ' + r.status);
+            return r.json();
+          };
+          (async () => {
+            const n = process.env.N;
+            const labels = (await api('/issues/' + n + '/labels')).map((l) => l.name);
+            const files = (await api('/pulls/' + n + '/files?per_page=100')).map((f) => f.filename);
+            const types = labels.filter((l) => l.startsWith('type:'));
+            const problems = [];
+            if (types.length !== 1) problems.push('Needs exactly one type: label, found ' + types.length);
+            if (labels.includes(do-not-merge')) problems.push('Blocked by the do-not-merge label');
+            if (types.includes('type:feature') && !files.some((f) => f.startsWith('tests/'))) {
+              problems.push('type:feature needs a change under tests/');
+            }
+            let s = '## label gate\n\nLabels: ' + (labels.join(', ') || 'none') + '\n\nFiles: ' + files.join(', ') + '\n\n\';
+            for (const p of problems){
+              s += '- Fail: ' + p + '\n';
+              console.log('::error::' + p);
+            }
+            if (!problems.length) s+= 'All label rules passed\n';
+            require('fs').appendFileSync(process.env.GITHUB_STEP_SUMMARY, s);
+            process.exit(problems.length ? 1 : 0);
+          })();
+          JS
